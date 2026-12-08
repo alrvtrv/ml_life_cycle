@@ -1,4 +1,9 @@
-/data/
-/.venv/
-/seminars/
-/.dvc/
+.venv/
+mlflow.db
+mlruns/
+.dvc/
+.dvcignore
+
+data/*
+# Не игнорировать .dvc файлы
+!data/*.dvc
