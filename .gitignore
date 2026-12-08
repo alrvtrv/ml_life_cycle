@@ -1,9 +1,9 @@
 .venv/
 mlflow.db
-mlruns/
-.dvc/
+mlruns
+.dvc
 .dvcignore
-seminars/
+seminars
 
 data/*
 # Не игнорировать .dvc файлы
