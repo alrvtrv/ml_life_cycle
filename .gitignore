@@ -3,6 +3,7 @@ mlflow.db
 mlruns/
 .dvc/
 .dvcignore
+seminars/
 
 data/*
 # Не игнорировать .dvc файлы
