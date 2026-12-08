@@ -1,7 +1,6 @@
 .venv/
 mlflow.db
 mlruns
-.dvc
 .dvcignore
 seminars
 
