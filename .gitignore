@@ -7,3 +7,9 @@ seminars
 data/*
 # Не игнорировать .dvc файлы
 !data/*.dvc
+
+# Airflow
+airflow-local/config/
+airflow-local/logs/
+airflow-local/plugins/
+airflow-local/.env
