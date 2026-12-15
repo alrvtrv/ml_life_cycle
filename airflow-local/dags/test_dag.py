@@ -1,6 +1,15 @@
 from airflow import DAG
 from airflow.decorators import dag, task
 from datetime import datetime, timedelta
+import os
+# import sys
+# from pathlib import Path
+
+# current_dir = Path(__file__).resolve().parent.parent
+
+# sys.path.append(current_dir)
+
+from pipeline.feature_engineering import build_features
 
 @dag(
     schedule="0 2 * * *",
@@ -10,8 +19,14 @@ from datetime import datetime, timedelta
 )
 def fraud_pipeline():
     @task
-    def prepare_data(**context):
-        pass
-    prepare_data()
+    def feature_engineering(**context):
 
-fraud_pipeline()   # ← this line creates the DAG
+        build_features(
+            raw_data_path="/opt/airflow/dags/data/Fraud.csv",
+            output_data_path="/opt/airflow/dags/data/Fraud_features.csv",
+            calculation_dt=context["ds"],
+        )
+
+    feature_engineering()
+
+fraud_pipeline()   
