@@ -3,6 +3,7 @@ mlflow.db
 mlruns
 .dvcignore
 seminars
+steps.md
 
 data/*
 # Не игнорировать .dvc файлы
@@ -12,4 +13,6 @@ data/*
 airflow-local/config/
 airflow-local/logs/
 airflow-local/plugins/
+airflow-local/dags/data/*
+!airflow-local/dags/data/*.dvc
 airflow-local/.env
