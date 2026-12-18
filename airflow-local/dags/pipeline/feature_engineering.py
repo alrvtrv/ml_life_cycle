@@ -152,13 +152,5 @@ def build_features(raw_data_path: str, output_data_path: str, calculation_dt: st
     df = df.sort_values("step").reset_index(drop=True)
     logger.info(f"Step 8: dataframe shape={df.shape}")
 
-    # ------------------------------------------------------------------
-    # Убираем ненужные колонки
-    # ------------------------------------------------------------------
-    df = df.drop(columns=["datetime", "step"])
-    df = df.drop(columns=df.select_dtypes('str', 'category').columns)
-    
-    logger.info(f"Step final: dataframe shape={df.shape}")
-
     df.to_csv(output_data_path, index=False)
 
