@@ -23,8 +23,8 @@ def train_xgboost(
     output_metrics_path: str = "/opt/airflow/dags/data/xgb_metrics.json",
     label_col: str = "isFraud",
     test_size: float = 0.2,
-    n_iter: int = 30,
-    cv_splits: int = 3,
+    n_iter: int = 10,
+    cv_splits: int = 2,
     random_state: int = 42,
     scale_pos_weight: float = None,
     mlflow_tracking_uri: str = None,
@@ -68,15 +68,12 @@ def train_xgboost(
 
     # из этих параметров далее рандомно будут выбирать лучшая комбинация
     param_dist = {
-        "n_estimators": [200, 300, 500, 700],
-        "max_depth": [3, 4, 5, 6, 8],
-        "learning_rate": [0.01, 0.03, 0.05, 0.1],
-        "subsample": [0.6, 0.7, 0.8, 1.0],
-        "colsample_bytree": [0.6, 0.7, 0.8, 1.0],
-        "min_child_weight": [1, 3, 5, 10],
-        "gamma": [0, 0.1, 0.3, 0.5],
-        "reg_alpha": [0, 0.1, 1.0],
-        "reg_lambda": [1.0, 2.0, 5.0],
+        "n_estimators": [200, 400],
+        "max_depth": [3, 5],
+        "learning_rate": [0.05, 0.1],
+        "subsample": [0.8, 1.0],
+        "colsample_bytree": [0.8, 1.0],
+        "min_child_weight": [1, 5],
     }
 
     base_model = xgb.XGBClassifier(
@@ -97,7 +94,7 @@ def train_xgboost(
             scoring="average_precision",
             cv=TimeSeriesSplit(n_splits=cv_splits),
             random_state=random_state,
-            n_jobs=-1,
+            n_jobs=1,
             verbose=1,
             refit=True,
         )
