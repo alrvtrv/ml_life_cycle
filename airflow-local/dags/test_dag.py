@@ -43,12 +43,12 @@ def fraud_pipeline():
         ds = context["ds"]
         train_xgboost(
             train_path=f"/opt/airflow/dags/data/train_{ds}.csv",
+            test_path=f"/opt/airflow/dags/data/test_{ds}.csv",
             output_model_path=f"/opt/airflow/dags/data/xgb_model_{ds}.json",
             output_metrics_path=f"/opt/airflow/dags/data/xgb_metrics_{ds}.json",
             label_col="isFraud",
-            test_size=0.2,
-            n_iter=30,
-            cv_splits=3,
+            n_iter=10,
+            cv_splits=2,
             mlflow_tracking_uri=os.environ.get("MLFLOW_TRACKING_URI", "http://mlflow:5000"),
             mlflow_experiment="fraud_detection",
         )

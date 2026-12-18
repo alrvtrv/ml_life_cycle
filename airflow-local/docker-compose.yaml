@@ -73,7 +73,7 @@ services:
       - mlops-network
 
   mlflow:
-    image: ghcr.io/mlflow/mlflow:v2.10.0
+    image: ghcr.io/mlflow/mlflow:v3.18.1
     ports:
       - "5000:5000"
     command: >
@@ -81,8 +81,9 @@ services:
       --host 0.0.0.0
       --port 5000
       --backend-store-uri sqlite:////mlflow/mlflow.db
-      --default-artifact-root /mlflow/artifacts
+      --artifacts-destination /mlflow/artifacts
       --serve-artifacts
+      --allowed-hosts "mlflow:5000,localhost:*,127.0.0.1:*"
     volumes:
       - mlflow-data:/mlflow
     networks:
