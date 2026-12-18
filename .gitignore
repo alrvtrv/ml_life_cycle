@@ -16,3 +16,7 @@ airflow-local/plugins/
 airflow-local/dags/data/*
 !airflow-local/dags/data/*.dvc
 airflow-local/.env
+
+__pycache__/
+*.py[cod]
+*.pyo
