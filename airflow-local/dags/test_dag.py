@@ -52,7 +52,36 @@ def fraud_pipeline():
             mlflow_experiment="fraud_detection",
         )
 
-    feature_engineering() >> split_data() >> train_model()
+    @task
+    def validate_model(**context):
+        ds = context["ds"]
+        import json
+        metrics_path = f"/opt/airflow/dags/data/rf_metrics_{ds}.json"
+        with open(metrics_path) as f:
+            m = json.load(f)
+        threshold = float(os.environ.get("MIN_PR_AUC", "0.5"))
+        pr_auc = m["test_pr_auc"]
+        print(f"test_pr_auc={pr_auc:.4f}, threshold={threshold}")
+        if pr_auc < threshold:
+            raise ValueError(f"Quality gate failed: {pr_auc:.4f} < {threshold}")
+
+    @task
+    def publish_model(**context):
+        ds = context["ds"]
+        import mlflow
+        from mlflow.tracking import MlflowClient
+        mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", "http://mlflow:5000"))
+        client = MlflowClient()
+        # Находим последний запуск
+        exp = client.get_experiment_by_name("fraud_detection")
+        runs = client.search_runs(exp.experiment_id, order_by=["start_time DESC"], max_results=1)
+        run_id = runs[0].info.run_id
+        model_uri = f"runs:/{run_id}/rf_model"
+        mv = mlflow.register_model(model_uri, "fraud_rf")
+        client.set_registered_model_alias("fraud_rf", "production", mv.version)
+        print(f"Registered fraud_rf v{mv.version} as production")
+
+    feature_engineering() >> split_data() >> train_model() >> validate_model() >> publish_model()
 
 
 fraud_pipeline()
