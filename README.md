@@ -1,7 +1,7 @@
 # Fraud Detection ML Lifecycle Pipeline
 
 Учебный проект по обнаружению мошеннических транзакций (Fraud Detection).
-Путь: В — небольшая CPU ML-модель (RandomForestClassifier, scikit-learn), без GPU и платных API.
+Путь: В — небольшая CPU ML-модель (RandomForestClassifier)
 
 ## 1. Задача и пользователь
 
