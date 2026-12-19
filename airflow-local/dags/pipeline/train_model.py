@@ -1,15 +1,17 @@
 import os
+import gc
 import json
 import hashlib
+import logging
+import joblib
 import pandas as pd
 import numpy as np
-import xgboost as xgb
 import mlflow
-import mlflow.xgboost
 import mlflow.sklearn
 from mlflow.models import infer_signature
 from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit
 from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
 from sklearn.metrics import (
@@ -19,8 +21,10 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
     classification_report,
-    confusion_matrix,
 )
+
+logging.getLogger("mlflow").setLevel(logging.ERROR)
+logging.getLogger("airflow").setLevel(logging.ERROR)
 
 
 def _file_sha256(path: str) -> str:
@@ -45,7 +49,7 @@ def _load_test(test_path: str, label_col: str):
     return X, y, df
 
 
-def _error_cases(test_df: pd.DataFrame, y: pd.Series, proba: np.ndarray, label_col: str, top_k: int = 2):
+def _error_cases(test_df: pd.DataFrame, y: pd.Series, proba: np.ndarray, top_k: int = 2):
     pred = (proba >= 0.5).astype(int)
     wrong = pred != y.values
     if not wrong.any():
@@ -59,16 +63,15 @@ def _error_cases(test_df: pd.DataFrame, y: pd.Series, proba: np.ndarray, label_c
     return err.to_dict(orient="records")
 
 
-def train_xgboost(
+def train_rf(
     train_path: str,
     test_path: str = None,
-    output_model_path: str = "/opt/airflow/dags/data/xgb_model.json",
-    output_metrics_path: str = "/opt/airflow/dags/data/xgb_metrics.json",
+    output_model_path: str = "/opt/airflow/dags/data/rf_model.joblib",
+    output_metrics_path: str = "/opt/airflow/dags/data/rf_metrics.json",
     label_col: str = "isFraud",
-    n_iter: int = 10,
+    n_iter: int = 6,
     cv_splits: int = 2,
     random_state: int = 42,
-    scale_pos_weight: float = None,
     mlflow_tracking_uri: str = None,
     mlflow_experiment: str = "fraud_detection",
     mlflow_run_name: str = None,
@@ -83,7 +86,7 @@ def train_xgboost(
             f"MLflow experiment has local artifact_location={exp.artifact_location!r}. "
             "Delete the experiment / recreate mlflow DB with --serve-artifacts."
         )
-    mlflow.xgboost.autolog(log_models=False, log_input_examples=False)
+    mlflow.sklearn.autolog(log_models=False, log_input_examples=False)
 
     df = pd.read_csv(train_path)
     if label_col not in df.columns:
@@ -100,8 +103,8 @@ def train_xgboost(
         print(f"drop non-numeric: {bad}")
         X = X.drop(columns=bad)
 
-    # ограничиваем размер трейна, т.к. мой копа уже не тянет такие объемы...
-    max_rows = 400_000
+    # ограничиваем размер трейна, т.к. ноут не тянет такие объемы
+    max_rows = 300_000
     if len(X) > max_rows:
         rng = np.random.RandomState(random_state)
         idx = rng.choice(len(X), size=max_rows, replace=False)
@@ -109,35 +112,22 @@ def train_xgboost(
         y = y.iloc[idx].reset_index(drop=True)
         print(f"subsampled train to {max_rows} rows")
 
+    X = X.astype(np.float32)
     print(f"train X={X.shape}, fraud rate={y.mean():.4f}")
 
     if test_path is None:
         raise ValueError("нужен test_path (test.csv из split_data)")
     X_test, y_test, test_df = _load_test(test_path, label_col)
-    if len(X_test) > 150_000:  # Уменьшаем размер датасета для оптимизации
+    if len(X_test) > 100_000:
         rng = np.random.RandomState(random_state + 1)
-        idx = rng.choice(len(X_test), size=150_000, replace=False)
+        idx = rng.choice(len(X_test), size=100_000, replace=False)
         X_test = X_test.iloc[idx].reset_index(drop=True)
         y_test = y_test.iloc[idx].reset_index(drop=True)
         test_df = test_df.iloc[idx].reset_index(drop=True)
-        print(f"subsampled test to 150000 rows")
+        print("subsampled test to 100000 rows")
+    X_test = X_test.astype(np.float32)
     test_sha = _file_sha256(test_path)
     print(f"test X={X_test.shape}, fraud rate={y_test.mean():.4f}, sha256={test_sha[:12]}...")
-
-    if scale_pos_weight is None:
-        n_pos = y.sum()
-        scale_pos_weight = (len(y) - n_pos) / max(n_pos, 1)
-        print(f"scale_pos_weight={scale_pos_weight:.2f}")
-
-    # из этих параметров далее рандомно будут выбирать лучшая комбинация
-    param_dist = {
-        "n_estimators": [200, 400],
-        "max_depth": [3, 5],
-        "learning_rate": [0.05, 0.1],
-        "subsample": [0.8, 1.0],
-        "colsample_bytree": [0.8, 1.0],
-        "min_child_weight": [1, 5],
-    }
 
     # За бейзлайн берем LogisticRegression
     baseline = Pipeline([
@@ -165,7 +155,7 @@ def train_xgboost(
         mlflow.log_param("random_state", random_state)
         mlflow.log_param("test_rows", len(X_test))
 
-        base_errors = _error_cases(test_df, y_test, base_proba, label_col)
+        base_errors = _error_cases(test_df, y_test, base_proba)
         mlflow.log_dict(base_metrics, "baseline_metrics.json")
         mlflow.log_dict(base_errors, "baseline_errors.json")
 
@@ -175,17 +165,24 @@ def train_xgboost(
         print(f"[baseline] run_id={base_run.info.run_id}")
         print(f"[baseline] metrics={json.dumps(base_metrics, indent=2)}")
 
-    # За основую модель - XGBClassifier
-    base_model = xgb.XGBClassifier(
-        objective="binary:logistic",
-        eval_metric="aucpr",
-        scale_pos_weight=scale_pos_weight,
-        tree_method="hist",
+    del baseline, base_proba, base_pred
+    gc.collect()
+
+    # За основную модель - RandomForestClassifier
+    param_dist = {
+        "n_estimators": [50, 100],
+        "max_depth": [8, 12],
+        "min_samples_leaf": [5, 20],
+        "max_features": ["sqrt", 0.5],
+    }
+
+    base_model = RandomForestClassifier(
+        class_weight="balanced",
         random_state=random_state,
         n_jobs=1,
     )
 
-    run_name = mlflow_run_name or f"candidate_xgb_{random_state}"
+    run_name = mlflow_run_name or f"candidate_rf_{random_state}"
     with mlflow.start_run(run_name=run_name) as run:
         mlflow.set_tag("model_type", "candidate")
         mlflow.set_tag("eval_file", test_path)
@@ -208,7 +205,6 @@ def train_xgboost(
         val_proba = best_model.predict_proba(X_test)[:, 1]
         val_pred = (val_proba >= 0.5).astype(int)
 
-        # считаем метрики
         metrics = {
             "best_params": search.best_params_,
             "cv_pr_auc": float(search.best_score_),
@@ -221,7 +217,6 @@ def train_xgboost(
             "test_rows": int(len(X_test)),
             "fraud_rate_train": float(y.mean()),
             "fraud_rate_test": float(y_test.mean()),
-            "scale_pos_weight": float(scale_pos_weight),
             "test_sha256": test_sha,
         }
         print(json.dumps(metrics, indent=2))
@@ -236,19 +231,19 @@ def train_xgboost(
             "test_recall": metrics["test_recall"],
         })
         mlflow.log_params(search.best_params_)
-        mlflow.log_param("scale_pos_weight", scale_pos_weight)
         mlflow.log_param("n_iter", n_iter)
         mlflow.log_param("cv_splits", cv_splits)
 
         signature = infer_signature(X_test, val_proba)
-        mlflow.xgboost.log_model(
+        mlflow.sklearn.log_model(
             best_model,
-            artifact_path="xgb_model",
+            artifact_path="rf_model",
             signature=signature,
             input_example=X_test.iloc[:1],
+            skops_trusted_types=["sklearn.tree._tree.Tree"],
         )
 
-        cand_errors = _error_cases(test_df, y_test, val_proba, label_col)
+        cand_errors = _error_cases(test_df, y_test, val_proba)
         mlflow.log_dict(cand_errors, "candidate_errors.json")
 
         comparison = {
@@ -270,7 +265,7 @@ def train_xgboost(
 
         # дополнительно локально тоже сохраняем
         os.makedirs(os.path.dirname(output_model_path), exist_ok=True)
-        best_model.save_model(output_model_path)
+        joblib.dump(best_model, output_model_path)
 
         metrics["baseline"] = base_metrics
         metrics["comparison"] = comparison
