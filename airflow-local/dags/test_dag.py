@@ -59,7 +59,7 @@ def fraud_pipeline():
         metrics_path = f"/opt/airflow/dags/data/rf_metrics_{ds}.json"
         with open(metrics_path) as f:
             m = json.load(f)
-        threshold = float(os.environ.get("MIN_PR_AUC", "0.5"))
+        threshold = float(os.environ.get("MIN_PR_AUC", "0.9"))
         pr_auc = m["test_pr_auc"]
         print(f"test_pr_auc={pr_auc:.4f}, threshold={threshold}")
         if pr_auc < threshold:
