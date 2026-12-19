@@ -69,6 +69,7 @@ def fraud_pipeline():
     def publish_model(**context):
         ds = context["ds"]
         import json
+        import shutil
         import mlflow
         from mlflow.tracking import MlflowClient
 
@@ -90,6 +91,17 @@ def fraud_pipeline():
         mv = mlflow.register_model(model_uri, "fraud_rf")
         client.set_registered_model_alias("fraud_rf", "production", mv.version)
         print(f"Registered fraud_rf v{mv.version} as production")
+
+        # делаем копию последней модели
+        shutil.copy(
+            f"/opt/airflow/dags/data/rf_model_{ds}.joblib",
+            "/opt/airflow/dags/data/rf_model_latest.joblib",
+        )
+        shutil.copy(
+            f"/opt/airflow/dags/data/rf_features_{ds}.json",
+            "/opt/airflow/dags/data/rf_features_latest.json",
+        )
+        print("Copied latest model and features")
 
     feature_engineering() >> split_data() >> train_model() >> validate_model() >> publish_model()
 
