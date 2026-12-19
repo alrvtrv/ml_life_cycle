@@ -12,30 +12,32 @@
 
 ## 2. Структура репозитория
 
+```text
 ML life-cycle/
-  .github/workflows/ci.yml        # CI (GitHub Actions, запуск pytest)
-  airflow-local/                  # Стек Airflow + MLflow в Docker Compose
-    dags/
-      data/                       # CSV, split-ы, модели (в .gitignore)
-      pipeline/
-        feature_engineering.py    # Генерация признаков
-        train_test_split.py       # Разбиение по nameOrig и step
-        train_model.py            # Baseline (LogReg) + Candidate (RandomForest)
-      test_dag.py                 # DAG: prepare -> evaluate -> validate -> publish
-    .env.example
-    docker-compose.yaml
-    Dockerfile                    # Кастомный образ Airflow
-    requirements.txt
-  app/                            # FastAPI сервис для inference
-    main.py                       # /health, /version, /predict
-    Dockerfile                    # python:3.13-slim + sklearn==1.9.1
-    requirements.txt
-  tests/
-    test_api.py                   # 5 тестов FastAPI
-  artifacts/                      # Отчёты и скриншоты
-  data/Fraud.csv.dvc              # DVC-указатель на датасет
-  project_passport.md             # Паспорт проекта
-  README.md
+├── .github/workflows/ci.yml        # CI (GitHub Actions, запуск pytest)
+├── airflow-local/                  # Стек Airflow + MLflow в Docker Compose
+│   ├── dags/
+│   │   ├── data/                   # CSV, split-ы, модели (в .gitignore)
+│   │   ├── pipeline/
+│   │   │   ├── feature_engineering.py
+│   │   │   ├── train_test_split.py
+│   │   │   └── train_model.py      # Baseline (LogReg) + Candidate (RandomForest)
+│   │   └── test_dag.py             # DAG: prepare -> evaluate -> validate -> publish
+│   ├── .env.example
+│   ├── docker-compose.yaml
+│   ├── Dockerfile                  # Кастомный образ Airflow
+│   └── requirements.txt
+├── app/                            # FastAPI сервис для inference
+│   ├── main.py                     # /health, /version, /predict
+│   ├── Dockerfile                  # python:3.13-slim + sklearn==1.9.1
+│   └── requirements.txt
+├── tests/
+│   └── test_api.py                 # 5 тестов FastAPI
+├── artifacts/                      # Отчёты и скриншоты
+├── data/Fraud.csv.dvc              # DVC-указатель на датасет
+├── project_passport.md             # Паспорт проекта
+└── README.md
+```
 
 ## 3. Требования
 
