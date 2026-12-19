@@ -235,13 +235,19 @@ def train_rf(
         mlflow.log_param("cv_splits", cv_splits)
 
         signature = infer_signature(X_test, val_proba)
-        mlflow.sklearn.log_model(
+        model_info = mlflow.sklearn.log_model(
             best_model,
             artifact_path="rf_model",
             signature=signature,
             input_example=X_test.iloc[:1],
             skops_trusted_types=["sklearn.tree._tree.Tree"],
         )
+        print(f"model_info.model_uri = {model_info.model_uri}")
+        print(f"model_info.model_id = {model_info.model_id}")
+
+        # сохраняем id/uri модели в metrics
+        metrics["model_id"] = model_info.model_id
+        metrics["model_uri"] = model_info.model_uri
 
         cand_errors = _error_cases(test_df, y_test, val_proba)
         mlflow.log_dict(cand_errors, "candidate_errors.json")

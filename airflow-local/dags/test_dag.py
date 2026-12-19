@@ -68,15 +68,25 @@ def fraud_pipeline():
     @task
     def publish_model(**context):
         ds = context["ds"]
+        import json
         import mlflow
         from mlflow.tracking import MlflowClient
+
         mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", "http://mlflow:5000"))
         client = MlflowClient()
-        # Находим последний запуск
-        exp = client.get_experiment_by_name("fraud_detection")
-        runs = client.search_runs(exp.experiment_id, order_by=["start_time DESC"], max_results=1)
-        run_id = runs[0].info.run_id
-        model_uri = f"runs:/{run_id}/rf_model"
+
+        metrics_path = f"/opt/airflow/dags/data/rf_metrics_{ds}.json"
+        with open(metrics_path) as f:
+            m = json.load(f)
+
+        model_uri = m.get("model_uri")
+        if not model_uri:
+            model_id = m.get("model_id")
+            if not model_id:
+                raise ValueError("model_uri/model_id not found in metrics file")
+            model_uri = f"models:/{model_id}"
+
+        print(f"Registering {model_uri}")
         mv = mlflow.register_model(model_uri, "fraud_rf")
         client.set_registered_model_alias("fraud_rf", "production", mv.version)
         print(f"Registered fraud_rf v{mv.version} as production")
